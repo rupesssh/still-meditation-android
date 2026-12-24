@@ -1,104 +1,110 @@
 package com.still.meditation.audio
 
 import android.content.Context
-import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import com.still.meditation.R
 import com.still.meditation.model.GuideVoice
-import java.util.Locale
-import java.util.UUID
+
+enum class VoiceCue {
+    PREVIEW,
+    SETTLE_1,
+    SETTLE_2,
+    BREATH_1,
+    BREATH_2,
+    BREATH_3,
+    RETURN_1,
+    RETURN_2
+}
 
 /**
- * Offline Android TextToSpeech guidance engine with automatic ducking callbacks.
+ * Plays warm, realistic, studio-mastered neural meditation narration clips bundled
+ * offline in res/raw/ (zero robotic Android TTS!), with automatic ducking callbacks.
  */
 class VoiceGuideEngine(
-    context: Context,
+    private val context: Context,
     private val onSpeakingChanged: (Boolean) -> Unit
 ) {
-    private var tts: TextToSpeech? = null
-    private var ready = false
+    private var player: MediaPlayer? = null
 
-    init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            ready = (status == TextToSpeech.SUCCESS)
-            if (ready) {
-                tts?.language = Locale.ENGLISH
-                tts?.setSpeechRate(0.84f)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        onSpeakingChanged(true)
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        onSpeakingChanged(false)
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        onSpeakingChanged(false)
-                    }
-
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        onSpeakingChanged(false)
-                    }
-                })
-            }
-        }
-    }
-
-    fun speak(
-        text: String,
+    fun playCue(
+        cue: VoiceCue,
         voice: GuideVoice,
         volumePercent: Int,
         muted: Boolean
     ): Boolean {
-        if (muted || volumePercent <= 0 || !ready) return false
-        val engine = tts ?: return false
-
-        // Select best matching English voice heuristically
-        runCatching {
-            val englishVoices = engine.voices?.filter {
-                it.locale?.language.equals("en", ignoreCase = true)
-            }.orEmpty()
-
-            if (englishVoices.isNotEmpty()) {
-                val chosen = englishVoices.firstOrNull { v ->
-                    val name = v.name.lowercase(Locale.US)
-                    if (voice == GuideVoice.FEMALE) {
-                        name.contains("female") || name.contains("sfg") ||
-                            name.contains("tpd") || name.contains("en-us-x-sfg") ||
-                            name.contains("en-gb-x-gba")
-                    } else {
-                        name.contains("male") || name.contains("tpf") ||
-                            name.contains("iom") || name.contains("en-us-x-iom") ||
-                            name.contains("en-gb-x-gbb")
-                    }
-                } ?: englishVoices.first()
-                engine.voice = chosen
+        stop()
+        if (muted || volumePercent <= 0) return false
+        val resId = rawResFor(voice, cue)
+        return runCatching {
+            val level = (volumePercent.coerceIn(0, 100) / 100f).let { v ->
+                // Comfortable floor so low slider positions (like 24%) stay warm and audible
+                (v * 0.72f + 0.28f * if (v > 0.02f) 1f else 0f).coerceIn(0f, 1f)
             }
-            engine.setPitch(if (voice == GuideVoice.FEMALE) 1.05f else 0.88f)
-            engine.setSpeechRate(0.84f)
+            val mp = MediaPlayer.create(context, resId) ?: return false
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setVolume(level, level)
+            mp.setOnCompletionListener { finished ->
+                runCatching { finished.release() }
+                if (player === finished) player = null
+                onSpeakingChanged(false)
+            }
+            mp.setOnErrorListener { errored, _, _ ->
+                runCatching { errored.release() }
+                if (player === errored) player = null
+                onSpeakingChanged(false)
+                true
+            }
+            player = mp
+            onSpeakingChanged(true)
+            mp.start()
+            true
+        }.getOrElse {
+            onSpeakingChanged(false)
+            false
         }
-
-        val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, (volumePercent / 100f).coerceIn(0.05f, 1f))
-        }
-        val utteranceId = UUID.randomUUID().toString()
-        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
-        return result == TextToSpeech.SUCCESS
     }
 
     fun stop() {
-        runCatching { tts?.stop() }
+        player?.let { mp ->
+            runCatching {
+                if (mp.isPlaying) mp.stop()
+                mp.release()
+            }
+        }
+        player = null
         onSpeakingChanged(false)
     }
 
     fun release() {
-        runCatching {
-            tts?.stop()
-            tts?.shutdown()
+        stop()
+    }
+
+    private fun rawResFor(voice: GuideVoice, cue: VoiceCue): Int = when (voice) {
+        GuideVoice.FEMALE -> when (cue) {
+            VoiceCue.PREVIEW -> R.raw.voice_female_preview
+            VoiceCue.SETTLE_1 -> R.raw.voice_female_settle_1
+            VoiceCue.SETTLE_2 -> R.raw.voice_female_settle_2
+            VoiceCue.BREATH_1 -> R.raw.voice_female_breath_1
+            VoiceCue.BREATH_2 -> R.raw.voice_female_breath_2
+            VoiceCue.BREATH_3 -> R.raw.voice_female_breath_3
+            VoiceCue.RETURN_1 -> R.raw.voice_female_return_1
+            VoiceCue.RETURN_2 -> R.raw.voice_female_return_2
         }
-        tts = null
-        ready = false
+        GuideVoice.MALE -> when (cue) {
+            VoiceCue.PREVIEW -> R.raw.voice_male_preview
+            VoiceCue.SETTLE_1 -> R.raw.voice_male_settle_1
+            VoiceCue.SETTLE_2 -> R.raw.voice_male_settle_2
+            VoiceCue.BREATH_1 -> R.raw.voice_male_breath_1
+            VoiceCue.BREATH_2 -> R.raw.voice_male_breath_2
+            VoiceCue.BREATH_3 -> R.raw.voice_male_breath_3
+            VoiceCue.RETURN_1 -> R.raw.voice_male_return_1
+            VoiceCue.RETURN_2 -> R.raw.voice_male_return_2
+        }
     }
 }
