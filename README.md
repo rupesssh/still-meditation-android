@@ -13,7 +13,7 @@ A calm, minimalist, 100% offline Android meditation app built with **Kotlin**, *
 
 ## Download APK
 
-Grab **`STILL.apk`** from the [Releases](../../releases/latest) page and install it on any Android 8.0+ (`minSdk 26`) device.
+Download **[STILL.apk](https://github.com/mrupeshjobs-debug/still-meditation-android/raw/main/releases/STILL.apk)** (1.2 MB, R8-shrunk, signed) and install it on any Android 8.0+ (`minSdk 26`) device.
 
 ## Build From Source
 
