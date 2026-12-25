@@ -46,11 +46,18 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     init {
         viewModelScope.launch {
             val saved = settingsRepository.settingsFlow.first()
+            val safeVoice = if (saved.voice == GuideVoice.CUSTOM && saved.customVoiceUri.isNullOrBlank()) {
+                GuideVoice.HINDI_BREATHING
+            } else {
+                saved.voice
+            }
             _uiState.update {
                 it.copy(
                     themeMode = saved.themeMode,
                     durationMinutes = saved.durationMinutes,
-                    voice = saved.voice,
+                    voice = safeVoice,
+                    customVoiceUri = saved.customVoiceUri,
+                    customVoiceName = saved.customVoiceName,
                     selectedSound = saved.soundTrack,
                     useCustomAudio = saved.useCustomAudio && !saved.customAudioUri.isNullOrBlank(),
                     customAudioUri = saved.customAudioUri,
@@ -76,7 +83,7 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         toastJob?.cancel()
         _uiState.update { it.copy(toastMessage = message) }
         toastJob = viewModelScope.launch {
-            delay(2000L)
+            delay(2200L)
             _uiState.update { it.copy(toastMessage = null) }
         }
     }
@@ -109,22 +116,72 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     fun closeSheets() {
         val state = _uiState.value
         _uiState.update { it.copy(activeSheet = ActiveSheet.NONE) }
-        if (!state.isRunning && state.isAudioPlaying) {
-            ambientEngine.stop(fadeOutMs = 480L)
+        if (!state.isRunning) {
+            if (state.isAudioPlaying) ambientEngine.stop(fadeOutMs = 480L)
             voiceEngine.stop()
-            _uiState.update { it.copy(isAudioPlaying = false) }
+            _uiState.update { it.copy(isAudioPlaying = false, isDuckingNow = false) }
         }
     }
 
     fun selectVoice(voice: GuideVoice) {
+        if (voice == GuideVoice.CUSTOM && _uiState.value.customVoiceUri.isNullOrBlank()) {
+            showToast("Upload a voice file first")
+            return
+        }
         _uiState.update { it.copy(voice = voice) }
         viewModelScope.launch { settingsRepository.saveVoice(voice) }
-        previewVoice(VoiceCue.PREVIEW)
-        showToast("${voice.label} guide voice")
+        previewVoice()
+        showToast("${voice.label} selected")
+    }
+
+    fun importCustomVoice(uri: Uri) {
+        val app = getApplication<Application>()
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val displayName = resolveDisplayName(uri) ?: "My guide voice"
+        _uiState.update {
+            it.copy(
+                voice = GuideVoice.CUSTOM,
+                customVoiceUri = uri.toString(),
+                customVoiceName = displayName
+            )
+        }
+        viewModelScope.launch {
+            settingsRepository.saveCustomVoice(uri.toString(), displayName)
+        }
+        val dur = voiceEngine.startFullTrack(
+            voice = GuideVoice.CUSTOM,
+            customUri = uri.toString(),
+            volumePercent = _uiState.value.voiceVolume,
+            muted = _uiState.value.isMuted,
+            previewOnly = true
+        )
+        if (dur != null) {
+            showToast("Added guide voice (${dur / 60}m ${dur % 60}s)")
+        } else {
+            showToast("Added guide voice")
+        }
+    }
+
+    fun clearCustomVoice() {
+        voiceEngine.stop()
+        _uiState.update {
+            it.copy(
+                customVoiceUri = null,
+                customVoiceName = null,
+                voice = if (it.voice == GuideVoice.CUSTOM) GuideVoice.HINDI_BREATHING else it.voice
+            )
+        }
+        viewModelScope.launch { settingsRepository.clearCustomVoice() }
+        showToast("Custom voice removed")
     }
 
     fun selectSound(track: SoundTrack) {
-        val boostVol = if (_uiState.value.backgroundVolume == 0) 55 else _uiState.value.backgroundVolume
+        val boostVol = if (_uiState.value.backgroundVolume == 0) 45 else _uiState.value.backgroundVolume
         _uiState.update {
             it.copy(
                 selectedSound = track,
@@ -150,8 +207,8 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         }
-        val displayName = resolveDisplayName(uri) ?: "Custom audio"
-        val boostVol = if (_uiState.value.backgroundVolume == 0) 60 else _uiState.value.backgroundVolume
+        val displayName = resolveDisplayName(uri) ?: "Custom ambience"
+        val boostVol = if (_uiState.value.backgroundVolume == 0) 45 else _uiState.value.backgroundVolume
         val ok = ambientEngine.startCustomAudio(uri.toString())
         if (ok) {
             ambientEngine.setVolume(boostVol)
@@ -168,7 +225,7 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
                 settingsRepository.saveCustomAudio(uri.toString(), displayName)
                 settingsRepository.saveBackgroundVolume(boostVol)
             }
-            showToast("Added local audio")
+            showToast("Added background audio")
         } else {
             showToast("Could not open audio file")
         }
@@ -189,8 +246,10 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setVoiceVolume(volume: Int) {
-        _uiState.update { it.copy(voiceVolume = volume.coerceIn(0, 100)) }
-        viewModelScope.launch { settingsRepository.saveVoiceVolume(volume) }
+        val clamped = volume.coerceIn(0, 100)
+        _uiState.update { it.copy(voiceVolume = clamped) }
+        voiceEngine.setVolume(clamped, _uiState.value.isMuted)
+        viewModelScope.launch { settingsRepository.saveVoiceVolume(clamped) }
     }
 
     fun setBackgroundVolume(volume: Int) {
@@ -217,21 +276,31 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         val muted = !_uiState.value.isMuted
         _uiState.update { it.copy(isMuted = muted) }
         ambientEngine.setMuted(muted)
-        if (muted) voiceEngine.stop()
+        voiceEngine.setVolume(_uiState.value.voiceVolume, muted)
         showToast(if (muted) "Audio muted" else "Audio restored")
     }
 
-    fun previewVoice(cue: VoiceCue = VoiceCue.PREVIEW) {
+    fun previewVoice() {
         val state = _uiState.value
         if (state.backgroundVolume > 0 && !state.isAudioPlaying && state.activeSheet == ActiveSheet.MIXER) {
             playSelectedBackground()
         }
-        voiceEngine.playCue(
-            cue = cue,
-            voice = state.voice,
-            volumePercent = state.voiceVolume,
-            muted = state.isMuted
-        )
+        if (state.voice.isFullTrack) {
+            voiceEngine.startFullTrack(
+                voice = state.voice,
+                customUri = state.customVoiceUri,
+                volumePercent = state.voiceVolume,
+                muted = state.isMuted,
+                previewOnly = true
+            )
+        } else {
+            voiceEngine.playCue(
+                cue = VoiceCue.PREVIEW,
+                voice = state.voice,
+                volumePercent = state.voiceVolume,
+                muted = state.isMuted
+            )
+        }
     }
 
     private fun playSelectedBackground() {
@@ -249,30 +318,58 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun startSession() {
-        val total = _uiState.value.durationMinutes * 60
+        val state = _uiState.value
         lastVoiceKey = ""
+        val fallbackTotal = state.durationMinutes * 60
+
         _uiState.update {
             it.copy(
                 screen = MeditationScreen.SESSION,
                 activeSheet = ActiveSheet.NONE,
                 isRunning = true,
                 isPaused = false,
-                totalSeconds = total,
-                remainingSeconds = total,
+                totalSeconds = fallbackTotal,
+                remainingSeconds = fallbackTotal,
                 phaseIndex = 0,
-                guidanceLine = MeditationCatalog.phases[0].cues[0],
+                guidanceLine = when (state.voice) {
+                    GuideVoice.HINDI_BREATHING -> "साँसों पर ध्यान केंद्रित करें · UCLA Mindful"
+                    GuideVoice.HINDI_LOVING_KINDNESS -> "मैत्री भावना का अभ्यास · UCLA Mindful"
+                    GuideVoice.CUSTOM -> state.customVoiceName?.substringBeforeLast('.') ?: "Playing your guide voice"
+                    else -> MeditationCatalog.phases[0].cues[0]
+                },
                 breathCue = BreathCue.INHALE
             )
         }
 
-        ambientEngine.playBell(_uiState.value.voiceVolume)
+        // Play real Tibetan singing bowl start chime & background ambience
+        ambientEngine.playBell(state.voiceVolume)
         playSelectedBackground()
-        startTimers()
 
-        viewModelScope.launch {
-            delay(1800L)
-            if (_uiState.value.isRunning && !_uiState.value.isPaused) {
-                playNarration("settle_1", VoiceCue.SETTLE_1)
+        if (state.voice.isFullTrack) {
+            val realDur = voiceEngine.startFullTrack(
+                voice = state.voice,
+                customUri = state.customVoiceUri,
+                volumePercent = state.voiceVolume,
+                muted = state.isMuted,
+                previewOnly = false,
+                onCompleted = { completeSession() }
+            )
+            if (realDur != null && realDur > 0) {
+                _uiState.update {
+                    it.copy(
+                        totalSeconds = realDur,
+                        remainingSeconds = realDur
+                    )
+                }
+            }
+            startTimers(isFullTrackMode = true)
+        } else {
+            startTimers(isFullTrackMode = false)
+            viewModelScope.launch {
+                delay(2200L)
+                if (_uiState.value.isRunning && !_uiState.value.isPaused) {
+                    playNarration("settle_1", VoiceCue.SETTLE_1)
+                }
             }
         }
     }
@@ -295,11 +392,13 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         val pausing = !state.isPaused
         _uiState.update { it.copy(isPaused = pausing) }
         if (pausing) {
-            voiceEngine.stop()
-            ambientEngine.stop(fadeOutMs = 420L)
+            voiceEngine.pause()
+            ambientEngine.pause()
             _uiState.update { it.copy(isAudioPlaying = false, isDuckingNow = false) }
         } else {
-            playSelectedBackground()
+            ambientEngine.resume()
+            voiceEngine.resume()
+            _uiState.update { it.copy(isAudioPlaying = true) }
             startBreathLoop()
         }
     }
@@ -350,7 +449,7 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    private fun startTimers() {
+    private fun startTimers(isFullTrackMode: Boolean) {
         timerJob?.cancel()
         timerJob = viewModelScope.launch {
             while (_uiState.value.isRunning) {
@@ -373,27 +472,35 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
                     else -> 0
                 }
 
-                // Gentle, unhurried narration schedule synced to on-screen caption
-                val (cueKey, voiceCue, caption) = when {
-                    progress >= 0.90f -> Triple("return_2", VoiceCue.RETURN_2, "Take one more calm breath, and carry this ease into your day.")
-                    progress >= 0.78f -> Triple("return_1", VoiceCue.RETURN_1, "Begin to softly widen your awareness to the sounds around you.")
-                    progress >= 0.58f -> Triple("breath_3", VoiceCue.BREATH_3, "With each exhale, soften your jaw and let stillness settle.")
-                    progress >= 0.39f -> Triple("breath_2", VoiceCue.BREATH_2, "If a thought drifts by, notice it warmly and return to the breath.")
-                    progress >= 0.22f -> Triple("breath_1", VoiceCue.BREATH_1, "Simply notice the quiet rise and gentle fall of each breath.")
-                    elapsed >= 18 -> Triple("settle_2", VoiceCue.SETTLE_2, "Take a slow breath in, and a long, unhurried breath out.")
-                    else -> Triple("settle_1", VoiceCue.SETTLE_1, MeditationCatalog.phases[0].cues[0])
-                }
+                if (isFullTrackMode) {
+                    _uiState.update {
+                        it.copy(
+                            remainingSeconds = nextSec,
+                            phaseIndex = nextPhase
+                        )
+                    }
+                } else {
+                    val (cueKey, voiceCue, caption) = when {
+                        progress >= 0.90f -> Triple("return_2", VoiceCue.RETURN_2, "Take one more calm breath, and carry this ease into your day.")
+                        progress >= 0.78f -> Triple("return_1", VoiceCue.RETURN_1, "Begin to softly widen your awareness to the sounds around you.")
+                        progress >= 0.58f -> Triple("breath_3", VoiceCue.BREATH_3, "With each exhale, soften your jaw and let stillness settle.")
+                        progress >= 0.39f -> Triple("breath_2", VoiceCue.BREATH_2, "If a thought drifts by, notice it warmly and return to the breath.")
+                        progress >= 0.22f -> Triple("breath_1", VoiceCue.BREATH_1, "Simply notice the quiet rise and gentle fall of each breath.")
+                        elapsed >= 18 -> Triple("settle_2", VoiceCue.SETTLE_2, "Take a slow breath in, and a long, unhurried breath out.")
+                        else -> Triple("settle_1", VoiceCue.SETTLE_1, MeditationCatalog.phases[0].cues[0])
+                    }
 
-                _uiState.update {
-                    it.copy(
-                        remainingSeconds = nextSec,
-                        phaseIndex = nextPhase,
-                        guidanceLine = caption
-                    )
-                }
+                    _uiState.update {
+                        it.copy(
+                            remainingSeconds = nextSec,
+                            phaseIndex = nextPhase,
+                            guidanceLine = caption
+                        )
+                    }
 
-                if (cueKey != "settle_1" && cueKey != lastVoiceKey) {
-                    playNarration(cueKey, voiceCue)
+                    if (cueKey != "settle_1" && cueKey != lastVoiceKey) {
+                        playNarration(cueKey, voiceCue)
+                    }
                 }
             }
         }

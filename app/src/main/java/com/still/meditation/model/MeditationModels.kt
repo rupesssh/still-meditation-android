@@ -3,35 +3,154 @@ package com.still.meditation.model
 enum class GuideVoice(
     val label: String,
     val descriptor: String,
-    val sessionMeta: String
+    val sessionMeta: String,
+    val isFullTrack: Boolean
 ) {
-    FEMALE("Female", "Warm & soft", "Female voice"),
-    MALE("Male", "Calm & steady", "Male voice")
+    HINDI_BREATHING(
+        label = "Breathing (Hindi)",
+        descriptor = "Real human · 6m 48s · UCLA Mindful",
+        sessionMeta = "Hindi breathing guide",
+        isFullTrack = true
+    ),
+    HINDI_LOVING_KINDNESS(
+        label = "Loving Kindness (Hindi)",
+        descriptor = "Real human · 14m 22s · UCLA Mindful",
+        sessionMeta = "Hindi loving kindness",
+        isFullTrack = true
+    ),
+    FEMALE(
+        label = "Female",
+        descriptor = "Warm AI · English",
+        sessionMeta = "Female voice",
+        isFullTrack = false
+    ),
+    MALE(
+        label = "Male",
+        descriptor = "Calm AI · English",
+        sessionMeta = "Male voice",
+        isFullTrack = false
+    ),
+    CUSTOM(
+        label = "Your voice",
+        descriptor = "Uploaded from phone",
+        sessionMeta = "Your guide voice",
+        isFullTrack = true
+    )
 }
 
 enum class SoundGroup(val title: String) {
-    INSTRUMENTAL("Instrumental"),
-    NATURE("Nature & Monsoon")
+    NATURE("Nature"),
+    BOWLS("Singing Bowls"),
+    INSTRUMENTAL("Instrumental")
 }
 
 enum class SoundTrack(
     val id: String,
     val displayName: String,
     val description: String,
+    val credit: String,
     val group: SoundGroup
 ) {
-    SOFT_PIANO("soft-piano", "Soft piano", "Felt-hammered slow chords", SoundGroup.INSTRUMENTAL),
-    WARM_STRINGS("warm-strings", "Warm strings", "Slow breathing cello & pad", SoundGroup.INSTRUMENTAL),
-    GENTLE_HARP("gentle-harp", "Gentle harp", "Airy plucked harmonics", SoundGroup.INSTRUMENTAL),
-    SOFT_RAIN("soft-rain", "Soft rain", "Light rainfall on broad leaves", SoundGroup.NATURE),
-    GENTLE_OCEAN("gentle-ocean", "Gentle ocean", "Unrushed evening tide", SoundGroup.NATURE),
-    FLOWING_RIVER("flowing-river", "Flowing river", "Clear water over smooth stone", SoundGroup.NATURE),
-    FOREST_BIRDS("forest-birds", "Forest birds", "Morning canopy & distant song", SoundGroup.NATURE),
-    MONSOON_FOREST("monsoon-forest", "Monsoon forest", "Warm downpour & misty breeze", SoundGroup.NATURE);
+    // Real Nature field recordings
+    RAIN_LEAVES(
+        "r1-rain-leaves",
+        "Gentle rain on leaves",
+        "Stereo field recording · CC0",
+        "Garuda1982 (CC0)",
+        SoundGroup.NATURE
+    ),
+    CALM_OCEAN(
+        "o1-calm-ocean",
+        "Calm ocean waves",
+        "Coastal waves · CC0",
+        "SamsterBirdies (CC0)",
+        SoundGroup.NATURE
+    ),
+    OCEAN_MIX(
+        "o2-ocean-mix",
+        "Gentle ocean mix",
+        "Waves & light breeze · CC0",
+        "esh9419 (CC0)",
+        SoundGroup.NATURE
+    ),
+    FOREST_BROOK(
+        "w1-forest-brook",
+        "Forest brook",
+        "Flowing stream · CC0",
+        "TRP (CC0)",
+        SoundGroup.NATURE
+    ),
+    BLACKBIRD_FOREST(
+        "f1-blackbird-forest",
+        "Blackbird in forest",
+        "Summer woodland · CC BY 4.0",
+        "klankbeeld (CC BY 4.0)",
+        SoundGroup.NATURE
+    ),
+
+    // Real Hand-Forged Singing Bowls
+    TIBETAN_BOWL_D4(
+        "b2-bowl-d4",
+        "Tibetan singing bowl",
+        "289.8 Hz hand-forged · CC BY 4.0",
+        "JAMBATI (CC BY 4.0)",
+        SoundGroup.BOWLS
+    ),
+    TIBETAN_RESONANCE(
+        "b3-bowl-resonance",
+        "Bowl resonance",
+        "Sustained harmonic tones · CC BY 4.0",
+        "bassimat (CC BY 4.0)",
+        SoundGroup.BOWLS
+    ),
+
+    // Real Instrumental compositions (Kevin MacLeod, CC BY 4.0)
+    RELAXING_PIANO(
+        "p3-relaxing-piano",
+        "Relaxing piano",
+        "Calm piano in G · CC BY 4.0",
+        "Kevin MacLeod (CC BY 4.0)",
+        SoundGroup.INSTRUMENTAL
+    ),
+    IMPROMPTU_01(
+        "p4-impromptu-01",
+        "Meditation Impromptu I",
+        "Piano in D♭ major · CC BY 4.0",
+        "Kevin MacLeod (CC BY 4.0)",
+        SoundGroup.INSTRUMENTAL
+    ),
+    IMPROMPTU_02(
+        "p4-impromptu-02",
+        "Meditation Impromptu II",
+        "Quiet reflection · CC BY 4.0",
+        "Kevin MacLeod (CC BY 4.0)",
+        SoundGroup.INSTRUMENTAL
+    ),
+    IMPROMPTU_03(
+        "p4-impromptu-03",
+        "Meditation Impromptu III",
+        "Gentle close · CC BY 4.0",
+        "Kevin MacLeod (CC BY 4.0)",
+        SoundGroup.INSTRUMENTAL
+    ),
+    PEACE_OF_MIND(
+        "s3-peace-of-mind",
+        "Peace of mind",
+        "Serene ambient strings · CC BY 4.0",
+        "Kevin MacLeod (CC BY 4.0)",
+        SoundGroup.INSTRUMENTAL
+    ),
+    DEEP_RELAXATION(
+        "h1-deep-relaxation",
+        "Deep relaxation",
+        "Harp, piano & keys · CC BY 4.0",
+        "Kevin MacLeod (CC BY 4.0)",
+        SoundGroup.INSTRUMENTAL
+    );
 
     companion object {
         fun fromId(id: String?): SoundTrack =
-            entries.firstOrNull { it.id == id } ?: SOFT_RAIN
+            entries.firstOrNull { it.id == id } ?: RAIN_LEAVES
     }
 }
 
@@ -50,7 +169,8 @@ enum class ActiveSheet {
     NONE,
     MIXER,
     SOUND_LIBRARY,
-    CONFIRM_END
+    CONFIRM_END,
+    CREDITS
 }
 
 enum class BreathCue(val label: String, val durationMillis: Long) {
@@ -104,13 +224,15 @@ object MeditationCatalog {
 data class MeditationUiState(
     val themeMode: AppThemeMode = AppThemeMode.MORNING_LINEN,
     val durationMinutes: Int = 3,
-    val voice: GuideVoice = GuideVoice.MALE,
-    val selectedSound: SoundTrack = SoundTrack.SOFT_RAIN,
+    val voice: GuideVoice = GuideVoice.HINDI_BREATHING,
+    val customVoiceUri: String? = null,
+    val customVoiceName: String? = null,
+    val selectedSound: SoundTrack = SoundTrack.RAIN_LEAVES,
     val useCustomAudio: Boolean = false,
     val customAudioUri: String? = null,
     val customAudioName: String? = null,
-    val voiceVolume: Int = 24,
-    val backgroundVolume: Int = 68,
+    val voiceVolume: Int = 78,
+    val backgroundVolume: Int = 42,
     val softenDuringSpeech: Boolean = true,
     val isMuted: Boolean = false,
     val screen: MeditationScreen = MeditationScreen.HOME,
@@ -139,6 +261,15 @@ data class MeditationUiState(
             backgroundVolume == 0 -> "Muted at 0% volume"
             useCustomAudio && !customAudioName.isNullOrBlank() -> "Local audio track"
             else -> selectedSound.description
+        }
+
+    val activeVoiceShortLabel: String
+        get() = when (voice) {
+            GuideVoice.CUSTOM -> customVoiceName?.substringBeforeLast('.') ?: "Your voice"
+            GuideVoice.HINDI_BREATHING -> "Hindi breathing"
+            GuideVoice.HINDI_LOVING_KINDNESS -> "Hindi kindness"
+            GuideVoice.FEMALE -> "Female"
+            GuideVoice.MALE -> "Male"
         }
 
     val progressFraction: Float

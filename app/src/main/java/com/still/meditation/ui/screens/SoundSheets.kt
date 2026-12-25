@@ -38,9 +38,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +63,8 @@ import com.still.meditation.ui.theme.StillTheme
 fun SoundMixerSheet(
     uiState: MeditationUiState,
     onSelectVoice: (GuideVoice) -> Unit,
+    onPickCustomVoice: () -> Unit,
+    onClearCustomVoice: () -> Unit,
     onOpenSoundLibrary: () -> Unit,
     onPickFromPhone: () -> Unit,
     onClearCustomAudio: () -> Unit,
@@ -70,6 +72,7 @@ fun SoundMixerSheet(
     onBackgroundVolumeChange: (Int) -> Unit,
     onSoftenToggle: (Boolean) -> Unit,
     onPreviewVoice: () -> Unit,
+    onOpenCredits: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = StillTheme.colors
@@ -114,7 +117,7 @@ fun SoundMixerSheet(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Shape the voice and atmosphere",
+                        text = "Choose a guide voice and real soundscape",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.inkMuted
                     )
@@ -136,37 +139,57 @@ fun SoundMixerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Guide Voice Selector
+            // ─── GUIDE VOICE: REAL HUMAN (HINDI) ───────────────────
             Text(
-                text = "GUIDE VOICE",
+                text = "GUIDE VOICE · REAL HUMAN (HINDI)",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.inkMuted
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(9.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(GuideVoice.HINDI_BREATHING, GuideVoice.HINDI_LOVING_KINDNESS).forEach { voice ->
+                    VoiceOptionRow(
+                        label = voice.label,
+                        descriptor = voice.descriptor,
+                        selected = uiState.voice == voice,
+                        onClick = { onSelectVoice(voice) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // ─── GUIDE VOICE: SOFT AI (ENGLISH) ────────────────────
+            Text(
+                text = "GUIDE VOICE · SYNTHETIC (ENGLISH)",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkMuted
+            )
+            Spacer(modifier = Modifier.height(9.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GuideVoice.entries.forEach { voice ->
+                listOf(GuideVoice.FEMALE, GuideVoice.MALE).forEach { voice ->
                     val selected = uiState.voice == voice
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(if (selected) colors.primarySoft else colors.surfaceSoft)
                             .border(
                                 width = if (selected) 1.5.dp else 1.dp,
                                 color = if (selected) colors.primary else colors.border,
-                                shape = RoundedCornerShape(18.dp)
+                                shape = RoundedCornerShape(16.dp)
                             )
                             .clickable { onSelectVoice(voice) }
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StillRadioCircle(selected = selected)
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(9.dp))
                         Column {
                             Text(
                                 text = voice.label,
@@ -175,7 +198,7 @@ fun SoundMixerSheet(
                             )
                             Text(
                                 text = voice.descriptor,
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 color = colors.inkMuted
                             )
                         }
@@ -183,15 +206,55 @@ fun SoundMixerSheet(
                 }
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // ─── GUIDE VOICE: UPLOAD YOUR OWN ──────────────────────
+            if (!uiState.customVoiceName.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        VoiceOptionRow(
+                            label = uiState.customVoiceName.substringBeforeLast('.'),
+                            descriptor = "Your uploaded guide voice",
+                            selected = uiState.voice == GuideVoice.CUSTOM,
+                            onClick = { onSelectVoice(GuideVoice.CUSTOM) }
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.dangerBg)
+                            .clickable(onClick = onClearCustomVoice)
+                            .padding(horizontal = 12.dp, vertical = 14.dp)
+                    ) {
+                        Text(
+                            text = "Remove",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = colors.danger
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            DashedUploadButton(
+                text = if (uiState.customVoiceName != null) "Replace your guide voice" else "Upload your recorded voice",
+                icon = Icons.Rounded.Mic,
+                onClick = onPickCustomVoice
+            )
+
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Background Picker Row
+            // ─── BACKGROUND SOUNDSCAPE ─────────────────────────────
             Text(
-                text = "BACKGROUND",
+                text = "BACKGROUND SOUND",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.inkMuted
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(9.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -259,45 +322,16 @@ fun SoundMixerSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Add From Phone (dashed border button)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val strokeColor = colors.borderStrong
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .drawBehind {
-                            drawRoundRect(
-                                color = strokeColor,
-                                cornerRadius = CornerRadius(14.dp.toPx()),
-                                style = Stroke(
-                                    width = 1.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
-                                )
-                            )
-                        }
-                        .clickable(onClick = onPickFromPhone)
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.UploadFile,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = uiState.customAudioName ?: "Add from phone",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = colors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Box(modifier = Modifier.weight(1f)) {
+                    DashedUploadButton(
+                        text = uiState.customAudioName ?: "Add music from phone",
+                        icon = Icons.Rounded.UploadFile,
+                        onClick = onPickFromPhone
                     )
                 }
                 if (uiState.customAudioName != null) {
@@ -321,7 +355,7 @@ fun SoundMixerSheet(
             HorizontalDivider(color = colors.border)
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Volume Sliders
+            // ─── VOLUME SLIDERS ────────────────────────────────────
             StillVolumeSlider(
                 label = "Voice",
                 icon = Icons.Rounded.Mic,
@@ -372,26 +406,27 @@ fun SoundMixerSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Footer helper + Voice Preview
+            // Footer helper + Voice Preview + Credits
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Tap a voice or sound to listen.\nBackground at 0% is silent.",
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
+                    text = "Credits & licenses",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = colors.inkMuted,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenCredits)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(colors.primarySoft)
                         .clickable(onClick = onPreviewVoice)
-                        .padding(horizontal = 13.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = "Preview voice",
@@ -401,6 +436,93 @@ fun SoundMixerSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VoiceOptionRow(
+    label: String,
+    descriptor: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = StillTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) colors.primarySoft else colors.surfaceSoft)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) colors.primary else colors.border,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        StillRadioCircle(selected = selected)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = descriptor,
+                fontSize = 11.sp,
+                color = colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashedUploadButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    val colors = StillTheme.colors
+    val strokeColor = colors.borderStrong
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = strokeColor,
+                    cornerRadius = CornerRadius(14.dp.toPx()),
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+                    )
+                )
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = colors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -439,7 +561,6 @@ fun SoundLibrarySheet(
                 .padding(bottom = 18.dp)
                 .navigationBarsPadding()
         ) {
-            // Sheet Top Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -560,6 +681,112 @@ fun SoundLibrarySheet(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CreditsSheet(
+    onDismiss: () -> Unit
+) {
+    val colors = StillTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surface,
+        scrimColor = colors.scrim,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 14.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.borderStrong)
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 26.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Audio credits & licenses",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.ink
+            )
+            Text(
+                text = "All nature, singing bowl, and instrumental sounds are real recordings used under their respective open licenses.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary
+            )
+            HorizontalDivider(color = colors.border)
+
+            CreditItem(
+                title = "Guided Meditations (Hindi)",
+                body = "UCLA Mindful (The UC Regents) — Breathing Meditation & Loving Kindness Meditation (unmodified originals). Licensed under CC BY-NC-ND 4.0 (non-commercial, attribution, no derivatives)."
+            )
+            CreditItem(
+                title = "Nature & Singing Bowls (Freesound)",
+                body = "CC0 1.0: Garuda1982 (rain on leaves), SamsterBirdies (calm ocean), esh9419 (gentle ocean mix), TRP (forest brook).\nCC BY 4.0: klankbeeld (blackbird in forest), JAMBATI (hand-forged Tibetan singing bowl 289.8 Hz), bassimat (ambient singing bowl resonance)."
+            )
+            CreditItem(
+                title = "Instrumental Music (Incompetech)",
+                body = "Kevin MacLeod (incompetech.com) — Relaxing Piano Music, Meditation Impromptu 01–03, Peace of Mind, Deep Relaxation. Licensed under Creative Commons: By Attribution 4.0."
+            )
+            CreditItem(
+                title = "Optional English AI Voices",
+                body = "Female & Male synthetic cues generated offline with Kokoro-82M (open weights). You may also upload your own recorded guide voice inside Sound & music."
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.primaryInk
+                )
+            ) {
+                Text("Close", style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreditItem(title: String, body: String) {
+    val colors = StillTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceSoft)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.ink
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = body,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+            color = colors.inkSecondary
+        )
     }
 }
 

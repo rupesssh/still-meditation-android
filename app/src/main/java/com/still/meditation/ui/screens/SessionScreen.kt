@@ -122,7 +122,7 @@ fun SessionScreen(
                     .padding(horizontal = 14.dp, vertical = 5.dp)
             ) {
                 Text(
-                    text = "${uiState.durationMinutes} minutes  ·  ${uiState.voice.sessionMeta}  ·  ${uiState.activeSoundLabel}",
+                    text = "${(uiState.totalSeconds / 60).coerceAtLeast(1)} min  ·  ${uiState.activeVoiceShortLabel}  ·  ${uiState.activeSoundLabel}",
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = colors.inkSecondary
                 )

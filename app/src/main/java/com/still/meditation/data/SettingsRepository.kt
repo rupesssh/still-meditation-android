@@ -19,13 +19,15 @@ private val Context.stillDataStore: DataStore<Preferences> by preferencesDataSto
 data class PersistedSettings(
     val themeMode: AppThemeMode = AppThemeMode.MORNING_LINEN,
     val durationMinutes: Int = 3,
-    val voice: GuideVoice = GuideVoice.MALE,
-    val soundTrack: SoundTrack = SoundTrack.SOFT_RAIN,
+    val voice: GuideVoice = GuideVoice.HINDI_BREATHING,
+    val customVoiceUri: String? = null,
+    val customVoiceName: String? = null,
+    val soundTrack: SoundTrack = SoundTrack.RAIN_LEAVES,
     val useCustomAudio: Boolean = false,
     val customAudioUri: String? = null,
     val customAudioName: String? = null,
-    val voiceVolume: Int = 24,
-    val backgroundVolume: Int = 68,
+    val voiceVolume: Int = 78,
+    val backgroundVolume: Int = 42,
     val softenDuringSpeech: Boolean = true
 )
 
@@ -35,6 +37,8 @@ class SettingsRepository(private val context: Context) {
         val THEME = stringPreferencesKey("theme_mode")
         val DURATION = intPreferencesKey("duration_min")
         val VOICE = stringPreferencesKey("guide_voice")
+        val CUSTOM_VOICE_URI = stringPreferencesKey("custom_voice_uri")
+        val CUSTOM_VOICE_NAME = stringPreferencesKey("custom_voice_name")
         val SOUND_ID = stringPreferencesKey("sound_id")
         val USE_CUSTOM = booleanPreferencesKey("use_custom_audio")
         val CUSTOM_URI = stringPreferencesKey("custom_audio_uri")
@@ -52,13 +56,15 @@ class SettingsRepository(private val context: Context) {
             durationMinutes = prefs[Keys.DURATION]?.takeIf { it in listOf(3, 5, 10) } ?: 3,
             voice = prefs[Keys.VOICE]?.let {
                 runCatching { GuideVoice.valueOf(it) }.getOrNull()
-            } ?: GuideVoice.MALE,
+            } ?: GuideVoice.HINDI_BREATHING,
+            customVoiceUri = prefs[Keys.CUSTOM_VOICE_URI],
+            customVoiceName = prefs[Keys.CUSTOM_VOICE_NAME],
             soundTrack = SoundTrack.fromId(prefs[Keys.SOUND_ID]),
             useCustomAudio = prefs[Keys.USE_CUSTOM] ?: false,
             customAudioUri = prefs[Keys.CUSTOM_URI],
             customAudioName = prefs[Keys.CUSTOM_NAME],
-            voiceVolume = (prefs[Keys.VOICE_VOL] ?: 24).coerceIn(0, 100),
-            backgroundVolume = (prefs[Keys.BG_VOL] ?: 68).coerceIn(0, 100),
+            voiceVolume = (prefs[Keys.VOICE_VOL] ?: 78).coerceIn(0, 100),
+            backgroundVolume = (prefs[Keys.BG_VOL] ?: 42).coerceIn(0, 100),
             softenDuringSpeech = prefs[Keys.DUCKING] ?: true
         )
     }
@@ -73,6 +79,22 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun saveVoice(voice: GuideVoice) {
         context.stillDataStore.edit { it[Keys.VOICE] = voice.name }
+    }
+
+    suspend fun saveCustomVoice(uri: String, name: String) {
+        context.stillDataStore.edit {
+            it[Keys.CUSTOM_VOICE_URI] = uri
+            it[Keys.CUSTOM_VOICE_NAME] = name
+            it[Keys.VOICE] = GuideVoice.CUSTOM.name
+        }
+    }
+
+    suspend fun clearCustomVoice() {
+        context.stillDataStore.edit {
+            it.remove(Keys.CUSTOM_VOICE_URI)
+            it.remove(Keys.CUSTOM_VOICE_NAME)
+            it[Keys.VOICE] = GuideVoice.HINDI_BREATHING.name
+        }
     }
 
     suspend fun saveSound(track: SoundTrack) {

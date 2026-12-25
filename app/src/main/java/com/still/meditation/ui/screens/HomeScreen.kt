@@ -255,7 +255,7 @@ fun HomeScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "${uiState.activeSoundLabel} · ${uiState.voice.label}",
+                            text = "${uiState.activeSoundLabel} · ${uiState.activeVoiceShortLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.inkMuted
                         )
@@ -281,7 +281,11 @@ fun HomeScreen(
                     color = colors.inkMuted
                 )
                 Text(
-                    text = "English voice guidance included",
+                    text = if (uiState.voice.isFullTrack) {
+                        "Full-length real human guide · Timer matches audio"
+                    } else {
+                        "Real field recordings  ·  English & Hindi guides"
+                    },
                     fontSize = 11.sp,
                     color = colors.inkMuted.copy(alpha = 0.85f)
                 )

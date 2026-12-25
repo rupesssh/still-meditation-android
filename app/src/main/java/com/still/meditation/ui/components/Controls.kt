@@ -373,14 +373,19 @@ fun StillRadioCircle(
 }
 
 fun iconForSound(track: SoundTrack): ImageVector = when (track) {
-    SoundTrack.SOFT_PIANO -> Icons.Rounded.Piano
-    SoundTrack.WARM_STRINGS -> Icons.Rounded.GraphicEq
-    SoundTrack.GENTLE_HARP -> Icons.Rounded.MusicNote
-    SoundTrack.SOFT_RAIN -> Icons.Rounded.Grain
-    SoundTrack.GENTLE_OCEAN -> Icons.Rounded.Waves
-    SoundTrack.FLOWING_RIVER -> Icons.Rounded.Water
-    SoundTrack.FOREST_BIRDS -> Icons.Rounded.Forest
-    SoundTrack.MONSOON_FOREST -> Icons.Rounded.Thunderstorm
+    SoundTrack.RAIN_LEAVES -> Icons.Rounded.Grain
+    SoundTrack.CALM_OCEAN -> Icons.Rounded.Waves
+    SoundTrack.OCEAN_MIX -> Icons.Rounded.Air
+    SoundTrack.FOREST_BROOK -> Icons.Rounded.Water
+    SoundTrack.BLACKBIRD_FOREST -> Icons.Rounded.Forest
+    SoundTrack.TIBETAN_BOWL_D4 -> Icons.Rounded.GraphicEq
+    SoundTrack.TIBETAN_RESONANCE -> Icons.Rounded.CloudQueue
+    SoundTrack.RELAXING_PIANO -> Icons.Rounded.Piano
+    SoundTrack.IMPROMPTU_01 -> Icons.Rounded.Piano
+    SoundTrack.IMPROMPTU_02 -> Icons.Rounded.Piano
+    SoundTrack.IMPROMPTU_03 -> Icons.Rounded.Piano
+    SoundTrack.PEACE_OF_MIND -> Icons.Rounded.GraphicEq
+    SoundTrack.DEEP_RELAXATION -> Icons.Rounded.MusicNote
 }
 
 fun formatMmSs(totalSeconds: Int): String {

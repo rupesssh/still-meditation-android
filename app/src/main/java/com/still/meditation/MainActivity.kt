@@ -40,6 +40,7 @@ import com.still.meditation.model.MeditationScreen
 import com.still.meditation.ui.components.StillBackground
 import com.still.meditation.ui.screens.CompletionScreen
 import com.still.meditation.ui.screens.ConfirmEndSessionSheet
+import com.still.meditation.ui.screens.CreditsSheet
 import com.still.meditation.ui.screens.HomeScreen
 import com.still.meditation.ui.screens.SessionScreen
 import com.still.meditation.ui.screens.SoundLibrarySheet
@@ -90,11 +91,18 @@ private fun StillAppRoot(viewModel: MeditationViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = StillTheme.colors
 
-    // System audio picker for "Add from phone"
+    // System audio picker for "Add music from phone"
     val audioPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) viewModel.importCustomAudio(uri)
+    }
+
+    // System audio picker for "Upload your recorded voice"
+    val voicePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importCustomVoice(uri)
     }
 
     StillBackground {
@@ -122,7 +130,7 @@ private fun StillAppRoot(viewModel: MeditationViewModel) {
                     )
 
                     MeditationScreen.COMPLETE -> CompletionScreen(
-                        durationMinutes = uiState.durationMinutes,
+                        durationMinutes = (uiState.totalSeconds / 60).coerceAtLeast(1),
                         onSitLonger = viewModel::startSession,
                         onReturnHome = viewModel::returnHome
                     )
@@ -160,6 +168,8 @@ private fun StillAppRoot(viewModel: MeditationViewModel) {
                 ActiveSheet.MIXER -> SoundMixerSheet(
                     uiState = uiState,
                     onSelectVoice = viewModel::selectVoice,
+                    onPickCustomVoice = { voicePicker.launch(arrayOf("audio/*")) },
+                    onClearCustomVoice = viewModel::clearCustomVoice,
                     onOpenSoundLibrary = { viewModel.openSheet(ActiveSheet.SOUND_LIBRARY) },
                     onPickFromPhone = { audioPicker.launch(arrayOf("audio/*")) },
                     onClearCustomAudio = viewModel::clearCustomAudio,
@@ -167,6 +177,7 @@ private fun StillAppRoot(viewModel: MeditationViewModel) {
                     onBackgroundVolumeChange = viewModel::setBackgroundVolume,
                     onSoftenToggle = viewModel::setSoftenDuringSpeech,
                     onPreviewVoice = { viewModel.previewVoice() },
+                    onOpenCredits = { viewModel.openSheet(ActiveSheet.CREDITS) },
                     onDismiss = viewModel::closeSheets
                 )
 
@@ -178,6 +189,10 @@ private fun StillAppRoot(viewModel: MeditationViewModel) {
                     },
                     onBack = { viewModel.openSheet(ActiveSheet.MIXER) },
                     onCancel = { viewModel.openSheet(ActiveSheet.MIXER) }
+                )
+
+                ActiveSheet.CREDITS -> CreditsSheet(
+                    onDismiss = { viewModel.openSheet(ActiveSheet.MIXER) }
                 )
 
                 ActiveSheet.CONFIRM_END -> ConfirmEndSessionSheet(

@@ -15,10 +15,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Plays studio-mastered, seamless stereo ambient loops (real CC0 nature recordings +
- * warm convolution-reverb instrumental loops) bundled offline in res/raw/, plus
- * local audio files picked via "Add from phone". Smoothly ramps volume during
- * slider drags, fades, and automatic voice ducking.
+ * Streams real, licensed, non-synthesized ambient field recordings and instrumental tracks
+ * bundled offline in res/raw/, plus local audio files picked via "Add from phone".
+ * Uses the real hand-forged Tibetan Singing Bowl (B2, JAMBATI) for start/end chimes.
  */
 class AmbientSoundEngine(private val context: Context) {
 
@@ -28,16 +27,15 @@ class AmbientSoundEngine(private val context: Context) {
     private var chimePlayer: MediaPlayer? = null
     private var rampJob: Job? = null
 
-    private var backgroundVolume: Float = 0.68f
+    private var backgroundVolume: Float = 0.42f
     private var muted: Boolean = false
     private var duckingActive: Boolean = false
     private var currentGain: Float = 0f
 
     private fun targetGain(): Float {
         if (muted || backgroundVolume <= 0.001f) return 0f
-        // Warm, gentle perceptual curve so 68% feels soft and enveloping rather than loud
-        val perceptual = backgroundVolume * backgroundVolume * 0.85f + backgroundVolume * 0.15f
-        val duckFactor = if (duckingActive) 0.28f else 1.0f
+        val perceptual = backgroundVolume * backgroundVolume * 0.80f + backgroundVolume * 0.20f
+        val duckFactor = if (duckingActive) 0.30f else 1.0f
         return (perceptual * duckFactor).coerceIn(0f, 1f)
     }
 
@@ -53,8 +51,7 @@ class AmbientSoundEngine(private val context: Context) {
 
     fun setDucking(active: Boolean) {
         duckingActive = active
-        // Slow gentle dip (420ms) and even gentler swell back up (780ms)
-        rampTo(targetGain(), durationMs = if (active) 420L else 780L)
+        rampTo(targetGain(), durationMs = if (active) 440L else 820L)
     }
 
     private fun rampTo(goal: Float, durationMs: Long, onComplete: (() -> Unit)? = null) {
@@ -69,7 +66,6 @@ class AmbientSoundEngine(private val context: Context) {
         rampJob = scope.launch {
             for (i in 1..steps) {
                 val frac = i.toFloat() / steps
-                // Smooth cubic ease
                 val eased = frac * frac * (3f - 2f * frac)
                 currentGain = start + (goal - start) * eased
                 runCatching { p.setVolume(currentGain, currentGain) }
@@ -127,6 +123,22 @@ class AmbientSoundEngine(private val context: Context) {
         }
     }
 
+    fun pause() {
+        rampTo(0f, durationMs = 300L) {
+            runCatching { player?.pause() }
+        }
+    }
+
+    fun resume() {
+        val p = player ?: return
+        runCatching {
+            if (!p.isPlaying) {
+                p.start()
+                rampTo(targetGain(), durationMs = 600L)
+            }
+        }
+    }
+
     fun stop(fadeOutMs: Long = 520L) {
         if (player == null) return
         rampTo(0f, durationMs = fadeOutMs) {
@@ -147,7 +159,7 @@ class AmbientSoundEngine(private val context: Context) {
     }
 
     /**
-     * Warm stereo Tibetan singing bowl chime recorded/rendered in res/raw/chime_bowl.ogg.
+     * Real hand-forged Tibetan Singing Bowl (289.8 Hz D4 by JAMBATI, CC BY 4.0).
      */
     fun playBell(volumePercent: Int = 60) {
         if (muted) return
@@ -158,8 +170,8 @@ class AmbientSoundEngine(private val context: Context) {
             }
         }
         runCatching {
-            val level = ((volumePercent.coerceIn(20, 100)) / 100f) * 0.58f
-            val mp = MediaPlayer.create(context, R.raw.chime_bowl) ?: return
+            val level = ((volumePercent.coerceIn(25, 100)) / 100f) * 0.55f
+            val mp = MediaPlayer.create(context, R.raw.sound_b2_tibetan_bowl_d4) ?: return
             mp.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -189,13 +201,18 @@ class AmbientSoundEngine(private val context: Context) {
     }
 
     private fun rawResFor(track: SoundTrack): Int = when (track) {
-        SoundTrack.SOFT_PIANO -> R.raw.sound_soft_piano
-        SoundTrack.WARM_STRINGS -> R.raw.sound_warm_strings
-        SoundTrack.GENTLE_HARP -> R.raw.sound_gentle_harp
-        SoundTrack.SOFT_RAIN -> R.raw.sound_soft_rain
-        SoundTrack.GENTLE_OCEAN -> R.raw.sound_gentle_ocean
-        SoundTrack.FLOWING_RIVER -> R.raw.sound_flowing_river
-        SoundTrack.FOREST_BIRDS -> R.raw.sound_forest_birds
-        SoundTrack.MONSOON_FOREST -> R.raw.sound_monsoon_forest
+        SoundTrack.RAIN_LEAVES -> R.raw.sound_r1_rain_leaves
+        SoundTrack.CALM_OCEAN -> R.raw.sound_o1_calm_ocean
+        SoundTrack.OCEAN_MIX -> R.raw.sound_o2_gentle_ocean_mix
+        SoundTrack.FOREST_BROOK -> R.raw.sound_w1_forest_brook
+        SoundTrack.BLACKBIRD_FOREST -> R.raw.sound_f1_blackbird_forest
+        SoundTrack.TIBETAN_BOWL_D4 -> R.raw.sound_b2_tibetan_bowl_d4
+        SoundTrack.TIBETAN_RESONANCE -> R.raw.sound_b3_tibetan_resonance
+        SoundTrack.RELAXING_PIANO -> R.raw.sound_p3_relaxing_piano
+        SoundTrack.IMPROMPTU_01 -> R.raw.sound_p4_impromptu_01
+        SoundTrack.IMPROMPTU_02 -> R.raw.sound_p4_impromptu_02
+        SoundTrack.IMPROMPTU_03 -> R.raw.sound_p4_impromptu_03
+        SoundTrack.PEACE_OF_MIND -> R.raw.sound_s3_peace_of_mind
+        SoundTrack.DEEP_RELAXATION -> R.raw.sound_h1_deep_relaxation
     }
 }
