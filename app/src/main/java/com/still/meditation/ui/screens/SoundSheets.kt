@@ -143,15 +143,20 @@ fun SoundMixerSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // ─── GUIDE VOICE: REAL HUMAN (HINDI) ───────────────────
+            // ─── UNIFIED GUIDE VOICE GROUP ─────────────────────────
             Text(
-                text = "GUIDE VOICE · REAL HUMAN (HINDI)",
+                text = "GUIDE VOICE",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.inkMuted
             )
             Spacer(modifier = Modifier.height(9.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(GuideVoice.HINDI_BREATHING, GuideVoice.HINDI_LOVING_KINDNESS).forEach { voice ->
+                listOf(
+                    GuideVoice.HINDI_BREATHING,
+                    GuideVoice.HINDI_LOVING_KINDNESS,
+                    GuideVoice.FEMALE,
+                    GuideVoice.MALE
+                ).forEach { voice ->
                     VoiceOptionRow(
                         label = voice.label,
                         descriptor = voice.descriptor,
@@ -159,49 +164,32 @@ fun SoundMixerSheet(
                         onClick = { onSelectVoice(voice) }
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // ─── GUIDE VOICE: SOFT AI (ENGLISH) ────────────────────
-            Text(
-                text = "GUIDE VOICE · SYNTHETIC (ENGLISH)",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.inkMuted
-            )
-            Spacer(modifier = Modifier.height(9.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                listOf(GuideVoice.FEMALE, GuideVoice.MALE).forEach { voice ->
-                    val selected = uiState.voice == voice
+                if (!uiState.customVoiceName.isNullOrBlank()) {
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) colors.primarySoft else colors.surfaceSoft)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) colors.primary else colors.border,
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable { onSelectVoice(voice) }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StillRadioCircle(selected = selected)
-                        Spacer(modifier = Modifier.width(9.dp))
-                        Column {
-                            Text(
-                                text = voice.label,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.ink
+                        Box(modifier = Modifier.weight(1f)) {
+                            VoiceOptionRow(
+                                label = uiState.customVoiceName.substringBeforeLast('.'),
+                                descriptor = "Your uploaded guide voice",
+                                selected = uiState.voice == GuideVoice.CUSTOM,
+                                onClick = { onSelectVoice(GuideVoice.CUSTOM) }
                             )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.dangerBg)
+                                .clickable(onClick = onClearCustomVoice)
+                                .padding(horizontal = 12.dp, vertical = 14.dp)
+                        ) {
                             Text(
-                                text = voice.descriptor,
-                                fontSize = 10.5.sp,
-                                color = colors.inkMuted
+                                text = "Remove",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = colors.danger
                             )
                         }
                     }
@@ -209,38 +197,6 @@ fun SoundMixerSheet(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-
-            // ─── GUIDE VOICE: UPLOAD YOUR OWN ──────────────────────
-            if (!uiState.customVoiceName.isNullOrBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        VoiceOptionRow(
-                            label = uiState.customVoiceName.substringBeforeLast('.'),
-                            descriptor = "Your uploaded guide voice",
-                            selected = uiState.voice == GuideVoice.CUSTOM,
-                            onClick = { onSelectVoice(GuideVoice.CUSTOM) }
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.dangerBg)
-                            .clickable(onClick = onClearCustomVoice)
-                            .padding(horizontal = 12.dp, vertical = 14.dp)
-                    ) {
-                        Text(
-                            text = "Remove",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = colors.danger
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
 
             DashedUploadButton(
                 text = if (uiState.customVoiceName != null) "Replace your guide voice" else "Upload your recorded voice",

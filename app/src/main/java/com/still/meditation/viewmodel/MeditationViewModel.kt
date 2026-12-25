@@ -390,7 +390,6 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
 
-        ambientEngine.playBell(state.voiceVolume)
         playSelectedBackground()
 
         if (state.voice.isFullTrack) {
@@ -477,7 +476,6 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         voicePreviewTimeoutJob?.cancel()
         voiceEngine.stop()
         ambientEngine.stop(fadeOutMs = 950L)
-        ambientEngine.playBell(_uiState.value.voiceVolume)
         _uiState.update {
             it.copy(
                 screen = MeditationScreen.COMPLETE,

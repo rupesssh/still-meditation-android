@@ -138,6 +138,7 @@ private fun StillAppRoot(viewModel: MeditationViewModel) {
 
                     MeditationScreen.SESSION -> SessionScreen(
                         uiState = uiState,
+                        forceControlsVisible = uiState.activeSheet != ActiveSheet.NONE,
                         onTogglePause = viewModel::togglePause,
                         onToggleMute = viewModel::toggleMute,
                         onOpenSoundSheet = { viewModel.openSheet(ActiveSheet.MIXER) },

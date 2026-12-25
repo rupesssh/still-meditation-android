@@ -1,6 +1,7 @@
 package com.still.meditation.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +40,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontFamily
@@ -50,14 +59,19 @@ import com.still.meditation.model.MeditationUiState
 import com.still.meditation.ui.components.BreathingOrb
 import com.still.meditation.ui.components.formatMmSs
 import com.still.meditation.ui.theme.StillTheme
+import kotlinx.coroutines.delay
 
 /**
- * Calm, minimalist active meditation screen:
- * only the orb, timer, one quiet guidance line, and the bottom controls.
+ * Ultra-immersive meditation screen:
+ * Only the centered BreathingOrb (with INHALE / HOLD SOFTLY / EXHALE whisper inside)
+ * remains visible. Header, timer, guidance caption, and bottom controls slowly fade away
+ * after start, reappear for 4s on a single tap anywhere, and stay visible when paused
+ * or when a bottom sheet is open.
  */
 @Composable
 fun SessionScreen(
     uiState: MeditationUiState,
+    forceControlsVisible: Boolean = false,
     onTogglePause: () -> Unit,
     onToggleMute: () -> Unit,
     onOpenSoundSheet: () -> Unit,
@@ -66,22 +80,73 @@ fun SessionScreen(
 ) {
     val colors = StillTheme.colors
 
-    Column(
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var isFirstReveal by remember { mutableStateOf(true) }
+
+    val stayVisible = uiState.isPaused || forceControlsVisible
+
+    LaunchedEffect(interactionTick, stayVisible) {
+        if (stayVisible) {
+            controlsVisible = true
+        } else {
+            controlsVisible = true
+            delay(if (isFirstReveal) 2500L else 4000L)
+            isFirstReveal = false
+            controlsVisible = false
+        }
+    }
+
+    val effectiveVisible = controlsVisible || stayVisible
+    val overlayAlpha by animateFloatAsState(
+        targetValue = if (effectiveVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = if (effectiveVisible) 350 else 1200),
+        label = "sessionOverlayAlpha"
+    )
+
+    val revealControls: () -> Unit = {
+        interactionTick++
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                revealControls()
+            }
     ) {
-        // Minimal Header: back, wordmark, mute
+        // Permanently centered breathing orb (never shifts when controls fade!)
+        BreathingOrb(
+            size = 278.dp,
+            isSessionMode = true,
+            isPaused = uiState.isPaused,
+            progressFraction = uiState.progressFraction,
+            breathCue = uiState.breathCue,
+            showBreathCue = true,
+            modifier = Modifier.align(Alignment.Center)
+        )
+
+        // Auto-hiding Minimal Header Overlay
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 14.dp)
+                .alpha(overlayAlpha),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onRequestEnd) {
+            IconButton(
+                onClick = {
+                    revealControls()
+                    onRequestEnd()
+                },
+                enabled = effectiveVisible
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.ChevronLeft,
                     contentDescription = "Back",
@@ -95,7 +160,13 @@ fun SessionScreen(
                 letterSpacing = 6.sp,
                 color = colors.ink.copy(alpha = 0.85f)
             )
-            IconButton(onClick = onToggleMute) {
+            IconButton(
+                onClick = {
+                    revealControls()
+                    onToggleMute()
+                },
+                enabled = effectiveVisible
+            ) {
                 Icon(
                     imageVector = if (uiState.isMuted) {
                         Icons.AutoMirrored.Rounded.VolumeOff
@@ -109,34 +180,29 @@ fun SessionScreen(
             }
         }
 
-        // Pure Center Anchor: Orb + Timer + One Calm Line
+        // Auto-hiding Timer + One-Line Caption + Quiet Bottom Control Dock
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 8.dp)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 28.dp)
+                .padding(bottom = 18.dp)
+                .alpha(overlayAlpha),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BreathingOrb(
-                size = 266.dp,
-                isSessionMode = true,
-                isPaused = uiState.isPaused,
-                progressFraction = uiState.progressFraction,
-                breathCue = uiState.breathCue,
-                showBreathCue = true
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
             Text(
                 text = formatMmSs(uiState.remainingSeconds),
                 style = MaterialTheme.typography.displayLarge,
                 color = colors.ink
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
+                    .height(28.dp)
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -158,14 +224,9 @@ fun SessionScreen(
                     )
                 }
             }
-        }
 
-        // Quiet Bottom Control Dock
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+            Spacer(modifier = Modifier.height(26.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -176,7 +237,10 @@ fun SessionScreen(
                         .height(54.dp)
                         .clip(CircleShape)
                         .border(1.dp, colors.border, CircleShape)
-                        .clickable(onClick = onOpenSoundSheet),
+                        .clickable(enabled = effectiveVisible) {
+                            revealControls()
+                            onOpenSoundSheet()
+                        },
                     shape = CircleShape,
                     color = colors.surfaceSoft
                 ) {
@@ -201,7 +265,11 @@ fun SessionScreen(
                 }
 
                 Button(
-                    onClick = onTogglePause,
+                    onClick = {
+                        revealControls()
+                        onTogglePause()
+                    },
+                    enabled = effectiveVisible,
                     modifier = Modifier
                         .weight(1.5f)
                         .height(54.dp)
@@ -230,13 +298,18 @@ fun SessionScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(6.dp))
+
             Text(
                 text = "End session",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkMuted,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(onClick = onRequestEnd)
+                    .clickable(enabled = effectiveVisible) {
+                        revealControls()
+                        onRequestEnd()
+                    }
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             )
         }
