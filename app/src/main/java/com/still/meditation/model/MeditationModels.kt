@@ -245,6 +245,7 @@ data class MeditationUiState(
     val guidanceLine: String = "Rest your attention on your natural breath.",
     val breathCue: BreathCue = BreathCue.INHALE,
     val isDuckingNow: Boolean = false,
+    val isVoiceSpeaking: Boolean = false,
     val isAudioPlaying: Boolean = false,
     val toastMessage: String? = null
 ) {

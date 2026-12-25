@@ -17,9 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -39,6 +38,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.still.meditation.model.AppThemeMode
@@ -64,126 +64,75 @@ fun HomeScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 12.dp),
+            .padding(horizontal = 28.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Brand Wordmark Header + Day / Evening Theme Switcher
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "STILL",
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 19.sp,
-                    letterSpacing = 6.sp,
-                    color = colors.ink,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-                IconButton(
-                    onClick = onToggleTheme,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(colors.badgeBg)
-                ) {
-                    Icon(
-                        imageVector = if (uiState.themeMode == AppThemeMode.EVENING_MOSS) {
-                            Icons.Rounded.LightMode
-                        } else {
-                            Icons.Rounded.DarkMode
-                        },
-                        contentDescription = "Switch theme",
-                        tint = colors.inkMuted,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-            }
+        // Minimal Header: wordmark + theme toggle
+        Box(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "A little space for yourself",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkMuted
+                text = "STILL",
+                fontFamily = FontFamily.Serif,
+                fontSize = 19.sp,
+                letterSpacing = 6.sp,
+                color = colors.ink,
+                modifier = Modifier.align(Alignment.Center)
             )
+            IconButton(
+                onClick = onToggleTheme,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.badgeBg)
+            ) {
+                Icon(
+                    imageVector = if (uiState.themeMode == AppThemeMode.EVENING_MOSS) {
+                        Icons.Rounded.LightMode
+                    } else {
+                        Icons.Rounded.DarkMode
+                    },
+                    contentDescription = "Switch theme",
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
 
-        // Centerpiece Orb + Headline
+        // Spacious Orb + Calm Headline
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             BreathingOrb(
-                size = 204.dp,
+                size = 216.dp,
                 isSessionMode = false
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(22.dp))
             Text(
                 text = "Come back to calm.",
                 style = MaterialTheme.typography.displayMedium,
                 color = colors.ink,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "A gentle voice. Soft music.\nA few moments, just for you.",
+                text = "A few quiet moments, just for you.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkSecondary,
                 textAlign = TextAlign.Center
             )
         }
 
-        // Bottom Controls Stack
+        // Clean, Uncluttered Bottom Controls
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Duration Picker
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "HOW MUCH TIME DO YOU HAVE?",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkMuted
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                DurationSegmentedPicker(
-                    durations = MeditationCatalog.durations,
-                    selectedDuration = uiState.durationMinutes,
-                    onSelect = onSelectDuration
-                )
-            }
+            DurationSegmentedPicker(
+                durations = MeditationCatalog.durations,
+                selectedDuration = uiState.durationMinutes,
+                onSelect = onSelectDuration
+            )
 
-            // Session Arc Preview Card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.surfaceTranslucent)
-                    .border(1.dp, colors.border, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "A little space",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 19.sp),
-                    color = colors.ink
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "Settle in  ·  Notice your breath  ·  Gently return",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkSecondary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = MeditationCatalog.arcSummaryFor(uiState.durationMinutes),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = colors.inkMuted
-                )
-            }
-
-            // Primary Begin Meditation CTA
             Button(
                 onClick = onBeginMeditation,
                 modifier = Modifier
@@ -207,13 +156,12 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
-                    imageVector = Icons.Rounded.ArrowForward,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
             }
 
-            // Secondary Sound & Music Pill Row
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -253,11 +201,16 @@ fun HomeScreen(
                             color = colors.ink
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
                         Text(
-                            text = "${uiState.activeSoundLabel} · ${uiState.activeVoiceShortLabel}",
+                            text = uiState.activeSoundLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkMuted
+                            color = colors.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Icon(
@@ -270,26 +223,12 @@ fun HomeScreen(
                 }
             }
 
-            // Trust Footer
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Text(
+                text = "Offline  ·  No account  ·  No ads",
+                fontSize = 11.sp,
+                color = colors.inkMuted.copy(alpha = 0.78f),
                 modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
-            ) {
-                Text(
-                    text = "Always offline  ·  No account  ·  No ads",
-                    fontSize = 11.sp,
-                    color = colors.inkMuted
-                )
-                Text(
-                    text = if (uiState.voice.isFullTrack) {
-                        "Full-length real human guide · Timer matches audio"
-                    } else {
-                        "Real field recordings  ·  English & Hindi guides"
-                    },
-                    fontSize = 11.sp,
-                    color = colors.inkMuted.copy(alpha = 0.85f)
-                )
-            }
+            )
         }
     }
 }

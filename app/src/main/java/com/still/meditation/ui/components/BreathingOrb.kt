@@ -134,15 +134,6 @@ fun BreathingOrb(
                     size = arcSize,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
-
-                // Subtle top anchor tick (echoes original STILL identity)
-                drawLine(
-                    color = colors.primary,
-                    start = Offset(cx - 5.dp.toPx(), cy - ringRadius - 10.dp.toPx()),
-                    end = Offset(cx + 5.dp.toPx(), cy - ringRadius - 10.dp.toPx()),
-                    strokeWidth = 2.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
             } else {
                 // Floating botanical dew particles on home hero
                 drawCircle(

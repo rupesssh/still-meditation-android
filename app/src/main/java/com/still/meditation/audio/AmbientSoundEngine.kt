@@ -15,9 +15,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Streams real, licensed, non-synthesized ambient field recordings and instrumental tracks
- * bundled offline in res/raw/, plus local audio files picked via "Add from phone".
- * Uses the real hand-forged Tibetan Singing Bowl (B2, JAMBATI) for start/end chimes.
+ * Streams real, licensed ambient field recordings and instrumental tracks bundled offline
+ * in res/raw/, plus local audio files picked via "Add from phone".
+ * Uses a generation token so volume/ducking ramps can NEVER cancel a pending stop().
  */
 class AmbientSoundEngine(private val context: Context) {
 
@@ -32,8 +32,15 @@ class AmbientSoundEngine(private val context: Context) {
     private var duckingActive: Boolean = false
     private var currentGain: Float = 0f
 
+    // When true, no volume/duck ramp may keep the player alive or restart playback.
+    private var stopping: Boolean = false
+    private var sessionToken: Int = 0
+
+    val isPlaying: Boolean
+        get() = !stopping && runCatching { player?.isPlaying == true }.getOrDefault(false)
+
     private fun targetGain(): Float {
-        if (muted || backgroundVolume <= 0.001f) return 0f
+        if (stopping || muted || backgroundVolume <= 0.001f) return 0f
         val perceptual = backgroundVolume * backgroundVolume * 0.80f + backgroundVolume * 0.20f
         val duckFactor = if (duckingActive) 0.30f else 1.0f
         return (perceptual * duckFactor).coerceIn(0f, 1f)
@@ -41,21 +48,25 @@ class AmbientSoundEngine(private val context: Context) {
 
     fun setVolume(percent: Int) {
         backgroundVolume = (percent.coerceIn(0, 100)) / 100f
+        if (stopping || player == null) return
         rampTo(targetGain(), durationMs = 140L)
     }
 
     fun setMuted(isMuted: Boolean) {
         muted = isMuted
-        rampTo(targetGain(), durationMs = 220L)
+        if (stopping || player == null) return
+        rampTo(targetGain(), durationMs = 200L)
     }
 
     fun setDucking(active: Boolean) {
         duckingActive = active
-        rampTo(targetGain(), durationMs = if (active) 440L else 820L)
+        if (stopping || player == null) return
+        rampTo(targetGain(), durationMs = if (active) 400L else 760L)
     }
 
     private fun rampTo(goal: Float, durationMs: Long, onComplete: (() -> Unit)? = null) {
         rampJob?.cancel()
+        val token = sessionToken
         val p = player ?: run {
             currentGain = goal
             onComplete?.invoke()
@@ -65,12 +76,14 @@ class AmbientSoundEngine(private val context: Context) {
         val steps = (durationMs / 22L).toInt().coerceAtLeast(1)
         rampJob = scope.launch {
             for (i in 1..steps) {
+                if (token != sessionToken) return@launch
                 val frac = i.toFloat() / steps
                 val eased = frac * frac * (3f - 2f * frac)
                 currentGain = start + (goal - start) * eased
                 runCatching { p.setVolume(currentGain, currentGain) }
                 delay(22L)
             }
+            if (token != sessionToken) return@launch
             currentGain = goal
             runCatching { p.setVolume(goal, goal) }
             onComplete?.invoke()
@@ -79,6 +92,7 @@ class AmbientSoundEngine(private val context: Context) {
 
     fun startTrack(track: SoundTrack) {
         stopImmediate()
+        stopping = false
         val resId = rawResFor(track)
         runCatching {
             val mp = MediaPlayer.create(context, resId) ?: return
@@ -93,12 +107,13 @@ class AmbientSoundEngine(private val context: Context) {
             currentGain = 0f
             mp.start()
             player = mp
-            rampTo(targetGain(), durationMs = 950L)
+            rampTo(targetGain(), durationMs = 750L)
         }
     }
 
     fun startCustomAudio(uriString: String): Boolean {
         stopImmediate()
+        stopping = false
         return runCatching {
             val uri = Uri.parse(uriString)
             val mp = MediaPlayer().apply {
@@ -116,7 +131,7 @@ class AmbientSoundEngine(private val context: Context) {
             }
             currentGain = 0f
             player = mp
-            rampTo(targetGain(), durationMs = 850L)
+            rampTo(targetGain(), durationMs = 700L)
             true
         }.getOrElse {
             false
@@ -124,32 +139,65 @@ class AmbientSoundEngine(private val context: Context) {
     }
 
     fun pause() {
-        rampTo(0f, durationMs = 300L) {
-            runCatching { player?.pause() }
+        val p = player ?: return
+        stopping = true
+        sessionToken++
+        rampJob?.cancel()
+        runCatching {
+            p.setVolume(0f, 0f)
+            if (p.isPlaying) p.pause()
         }
+        currentGain = 0f
     }
 
     fun resume() {
         val p = player ?: return
+        stopping = false
         runCatching {
             if (!p.isPlaying) {
                 p.start()
-                rampTo(targetGain(), durationMs = 600L)
+            }
+            rampTo(targetGain(), durationMs = 550L)
+        }
+    }
+
+    fun stop(fadeOutMs: Long = 0L) {
+        if (fadeOutMs <= 0L) {
+            stopImmediate()
+            return
+        }
+        if (player == null) {
+            stopImmediate()
+            return
+        }
+        stopping = true
+        val token = ++sessionToken
+        rampJob?.cancel()
+        val p = player ?: return
+        val start = currentGain
+        val steps = (fadeOutMs / 20L).toInt().coerceAtLeast(1)
+        rampJob = scope.launch {
+            for (i in 1..steps) {
+                if (token != sessionToken) return@launch
+                val frac = i.toFloat() / steps
+                val g = start * (1f - frac)
+                runCatching { p.setVolume(g, g) }
+                delay(20L)
+            }
+            if (token == sessionToken) {
+                stopImmediate()
             }
         }
     }
 
-    fun stop(fadeOutMs: Long = 520L) {
-        if (player == null) return
-        rampTo(0f, durationMs = fadeOutMs) {
-            stopImmediate()
-        }
-    }
-
-    private fun stopImmediate() {
+    fun stopImmediate() {
+        stopping = true
+        sessionToken++
         rampJob?.cancel()
+        rampJob = null
         player?.let { mp ->
             runCatching {
+                mp.setVolume(0f, 0f)
                 if (mp.isPlaying) mp.stop()
                 mp.release()
             }
@@ -163,12 +211,7 @@ class AmbientSoundEngine(private val context: Context) {
      */
     fun playBell(volumePercent: Int = 60) {
         if (muted) return
-        chimePlayer?.let { cp ->
-            runCatching {
-                if (cp.isPlaying) cp.stop()
-                cp.release()
-            }
-        }
+        stopBell()
         runCatching {
             val level = ((volumePercent.coerceIn(25, 100)) / 100f) * 0.55f
             val mp = MediaPlayer.create(context, R.raw.sound_b2_tibetan_bowl_d4) ?: return
@@ -188,8 +231,7 @@ class AmbientSoundEngine(private val context: Context) {
         }
     }
 
-    fun release() {
-        stopImmediate()
+    fun stopBell() {
         chimePlayer?.let { cp ->
             runCatching {
                 if (cp.isPlaying) cp.stop()
@@ -197,6 +239,11 @@ class AmbientSoundEngine(private val context: Context) {
             }
         }
         chimePlayer = null
+    }
+
+    fun release() {
+        stopImmediate()
+        stopBell()
         scope.cancel()
     }
 

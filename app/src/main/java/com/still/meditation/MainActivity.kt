@@ -22,16 +22,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.still.meditation.model.ActiveSheet
@@ -90,6 +93,18 @@ class MainActivity : ComponentActivity() {
 private fun StillAppRoot(viewModel: MeditationViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = StillTheme.colors
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Stop any idle preview audio immediately when the app goes into the background
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.onAppBackgrounded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // System audio picker for "Add music from phone"
     val audioPicker = rememberLauncherForActivityResult(
@@ -171,24 +186,23 @@ private fun StillAppRoot(viewModel: MeditationViewModel) {
                     onPickCustomVoice = { voicePicker.launch(arrayOf("audio/*")) },
                     onClearCustomVoice = viewModel::clearCustomVoice,
                     onOpenSoundLibrary = { viewModel.openSheet(ActiveSheet.SOUND_LIBRARY) },
+                    onToggleBackgroundPreview = viewModel::toggleBackgroundPreview,
                     onPickFromPhone = { audioPicker.launch(arrayOf("audio/*")) },
                     onClearCustomAudio = viewModel::clearCustomAudio,
                     onVoiceVolumeChange = viewModel::setVoiceVolume,
                     onBackgroundVolumeChange = viewModel::setBackgroundVolume,
                     onSoftenToggle = viewModel::setSoftenDuringSpeech,
                     onPreviewVoice = { viewModel.previewVoice() },
+                    onStopVoicePreview = viewModel::stopVoicePreview,
                     onOpenCredits = { viewModel.openSheet(ActiveSheet.CREDITS) },
                     onDismiss = viewModel::closeSheets
                 )
 
                 ActiveSheet.SOUND_LIBRARY -> SoundLibrarySheet(
                     uiState = uiState,
-                    onSelectSound = { track ->
-                        viewModel.selectSound(track)
-                        viewModel.openSheet(ActiveSheet.MIXER)
-                    },
-                    onBack = { viewModel.openSheet(ActiveSheet.MIXER) },
-                    onCancel = { viewModel.openSheet(ActiveSheet.MIXER) }
+                    onSelectSound = viewModel::selectSound,
+                    onBack = viewModel::backToMixerFromLibrary,
+                    onCancel = viewModel::backToMixerFromLibrary
                 )
 
                 ActiveSheet.CREDITS -> CreditsSheet(

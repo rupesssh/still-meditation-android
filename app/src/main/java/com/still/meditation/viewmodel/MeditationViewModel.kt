@@ -41,6 +41,7 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     private var timerJob: Job? = null
     private var breathJob: Job? = null
     private var toastJob: Job? = null
+    private var voicePreviewTimeoutJob: Job? = null
     private var lastVoiceKey: String = ""
 
     init {
@@ -74,16 +75,17 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun handleSpeakingChanged(speaking: Boolean) {
-        val shouldDuck = speaking && _uiState.value.softenDuringSpeech
+        val state = _uiState.value
+        val shouldDuck = speaking && state.softenDuringSpeech && state.isAudioPlaying
         ambientEngine.setDucking(shouldDuck)
-        _uiState.update { it.copy(isDuckingNow = shouldDuck) }
+        _uiState.update { it.copy(isDuckingNow = shouldDuck, isVoiceSpeaking = speaking) }
     }
 
     private fun showToast(message: String) {
         toastJob?.cancel()
         _uiState.update { it.copy(toastMessage = message) }
         toastJob = viewModelScope.launch {
-            delay(2200L)
+            delay(1900L)
             _uiState.update { it.copy(toastMessage = null) }
         }
     }
@@ -113,14 +115,43 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(activeSheet = sheet) }
     }
 
-    fun closeSheets() {
-        val state = _uiState.value
-        _uiState.update { it.copy(activeSheet = ActiveSheet.NONE) }
-        if (!state.isRunning) {
-            if (state.isAudioPlaying) ambientEngine.stop(fadeOutMs = 480L)
+    fun stopAllPreviewsIfIdle() {
+        if (!_uiState.value.isRunning) {
+            voicePreviewTimeoutJob?.cancel()
             voiceEngine.stop()
+            ambientEngine.stopImmediate()
+            ambientEngine.stopBell()
+            _uiState.update { it.copy(isAudioPlaying = false, isDuckingNow = false, isVoiceSpeaking = false) }
+        }
+    }
+
+    fun stopBackgroundPreview() {
+        if (!_uiState.value.isRunning) {
+            ambientEngine.stopImmediate()
             _uiState.update { it.copy(isAudioPlaying = false, isDuckingNow = false) }
         }
+    }
+
+    fun stopVoicePreview() {
+        voicePreviewTimeoutJob?.cancel()
+        voiceEngine.stop()
+        _uiState.update { it.copy(isDuckingNow = false, isVoiceSpeaking = false) }
+    }
+
+    fun backToMixerFromLibrary() {
+        // Stop preview immediately when leaving the sound picker outside a live session
+        stopBackgroundPreview()
+        _uiState.update { it.copy(activeSheet = ActiveSheet.MIXER) }
+    }
+
+    fun closeSheets() {
+        _uiState.update { it.copy(activeSheet = ActiveSheet.NONE) }
+        stopAllPreviewsIfIdle()
+    }
+
+    fun onAppBackgrounded() {
+        // Ensure no preview audio keeps looping after leaving the app
+        stopAllPreviewsIfIdle()
     }
 
     fun selectVoice(voice: GuideVoice) {
@@ -128,10 +159,18 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
             showToast("Upload a voice file first")
             return
         }
+        val alreadySelected = _uiState.value.voice == voice
         _uiState.update { it.copy(voice = voice) }
         viewModelScope.launch { settingsRepository.saveVoice(voice) }
-        previewVoice()
-        showToast("${voice.label} selected")
+
+        if (alreadySelected && _uiState.value.isVoiceSpeaking) {
+            // Tapping an active preview stops it
+            stopVoicePreview()
+            return
+        }
+        if (!_uiState.value.isRunning) {
+            previewVoice()
+        }
     }
 
     fun importCustomVoice(uri: Uri) {
@@ -153,22 +192,12 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             settingsRepository.saveCustomVoice(uri.toString(), displayName)
         }
-        val dur = voiceEngine.startFullTrack(
-            voice = GuideVoice.CUSTOM,
-            customUri = uri.toString(),
-            volumePercent = _uiState.value.voiceVolume,
-            muted = _uiState.value.isMuted,
-            previewOnly = true
-        )
-        if (dur != null) {
-            showToast("Added guide voice (${dur / 60}m ${dur % 60}s)")
-        } else {
-            showToast("Added guide voice")
-        }
+        previewVoice()
+        showToast("Added guide voice")
     }
 
     fun clearCustomVoice() {
-        voiceEngine.stop()
+        stopVoicePreview()
         _uiState.update {
             it.copy(
                 customVoiceUri = null,
@@ -181,7 +210,16 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectSound(track: SoundTrack) {
-        val boostVol = if (_uiState.value.backgroundVolume == 0) 45 else _uiState.value.backgroundVolume
+        val state = _uiState.value
+        val alreadyPlayingSame = !state.useCustomAudio && state.selectedSound == track && state.isAudioPlaying
+
+        // Outside an active session: tapping the currently playing sound STOPS the preview!
+        if (!state.isRunning && alreadyPlayingSame) {
+            stopBackgroundPreview()
+            return
+        }
+
+        val boostVol = if (state.backgroundVolume == 0) 45 else state.backgroundVolume
         _uiState.update {
             it.copy(
                 selectedSound = track,
@@ -196,7 +234,15 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
             settingsRepository.saveSound(track)
             settingsRepository.saveBackgroundVolume(boostVol)
         }
-        showToast("Playing ${track.displayName}")
+    }
+
+    fun toggleBackgroundPreview() {
+        val state = _uiState.value
+        if (state.isAudioPlaying && !state.isRunning) {
+            stopBackgroundPreview()
+        } else {
+            playSelectedBackground()
+        }
     }
 
     fun importCustomAudio(uri: Uri) {
@@ -232,7 +278,7 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun clearCustomAudio() {
-        ambientEngine.stop(fadeOutMs = 300L)
+        ambientEngine.stopImmediate()
         _uiState.update {
             it.copy(
                 useCustomAudio = false,
@@ -256,9 +302,6 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         val clamped = volume.coerceIn(0, 100)
         _uiState.update { it.copy(backgroundVolume = clamped) }
         ambientEngine.setVolume(clamped)
-        if (clamped > 0 && _uiState.value.activeSheet == ActiveSheet.MIXER && !_uiState.value.isAudioPlaying) {
-            playSelectedBackground()
-        }
         viewModelScope.launch { settingsRepository.saveBackgroundVolume(clamped) }
     }
 
@@ -269,7 +312,6 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.update { it.copy(isDuckingNow = false) }
         }
         viewModelScope.launch { settingsRepository.saveSoftenDuringSpeech(enabled) }
-        showToast(if (enabled) "Softening enabled" else "Softening off")
     }
 
     fun toggleMute() {
@@ -277,22 +319,28 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(isMuted = muted) }
         ambientEngine.setMuted(muted)
         voiceEngine.setVolume(_uiState.value.voiceVolume, muted)
-        showToast(if (muted) "Audio muted" else "Audio restored")
     }
 
     fun previewVoice() {
         val state = _uiState.value
-        if (state.backgroundVolume > 0 && !state.isAudioPlaying && state.activeSheet == ActiveSheet.MIXER) {
-            playSelectedBackground()
-        }
+        voicePreviewTimeoutJob?.cancel()
         if (state.voice.isFullTrack) {
-            voiceEngine.startFullTrack(
+            val startedDur = voiceEngine.startFullTrack(
                 voice = state.voice,
                 customUri = state.customVoiceUri,
                 volumePercent = state.voiceVolume,
                 muted = state.isMuted,
                 previewOnly = true
             )
+            // Cap full-length Hindi / custom voice previews at 12s so they never play endlessly
+            if (startedDur != null) {
+                voicePreviewTimeoutJob = viewModelScope.launch {
+                    delay(12_000L)
+                    if (!_uiState.value.isRunning) {
+                        stopVoicePreview()
+                    }
+                }
+            }
         } else {
             voiceEngine.playCue(
                 cue = VoiceCue.PREVIEW,
@@ -318,6 +366,7 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun startSession() {
+        stopAllPreviewsIfIdle()
         val state = _uiState.value
         lastVoiceKey = ""
         val fallbackTotal = state.durationMinutes * 60
@@ -332,16 +381,15 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
                 remainingSeconds = fallbackTotal,
                 phaseIndex = 0,
                 guidanceLine = when (state.voice) {
-                    GuideVoice.HINDI_BREATHING -> "साँसों पर ध्यान केंद्रित करें · UCLA Mindful"
-                    GuideVoice.HINDI_LOVING_KINDNESS -> "मैत्री भावना का अभ्यास · UCLA Mindful"
-                    GuideVoice.CUSTOM -> state.customVoiceName?.substringBeforeLast('.') ?: "Playing your guide voice"
+                    GuideVoice.HINDI_BREATHING -> "साँसों पर ध्यान केंद्रित करें"
+                    GuideVoice.HINDI_LOVING_KINDNESS -> "मैत्री भावना का अभ्यास"
+                    GuideVoice.CUSTOM -> state.customVoiceName?.substringBeforeLast('.') ?: "Your guide voice"
                     else -> MeditationCatalog.phases[0].cues[0]
                 },
                 breathCue = BreathCue.INHALE
             )
         }
 
-        // Play real Tibetan singing bowl start chime & background ambience
         ambientEngine.playBell(state.voiceVolume)
         playSelectedBackground()
 
@@ -406,8 +454,10 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     fun endSessionToHome() {
         timerJob?.cancel()
         breathJob?.cancel()
+        voicePreviewTimeoutJob?.cancel()
         voiceEngine.stop()
-        ambientEngine.stop(fadeOutMs = 420L)
+        ambientEngine.stopImmediate()
+        ambientEngine.stopBell()
         _uiState.update {
             it.copy(
                 screen = MeditationScreen.HOME,
@@ -424,8 +474,9 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
     fun completeSession() {
         timerJob?.cancel()
         breathJob?.cancel()
+        voicePreviewTimeoutJob?.cancel()
         voiceEngine.stop()
-        ambientEngine.stop(fadeOutMs = 1100L)
+        ambientEngine.stop(fadeOutMs = 950L)
         ambientEngine.playBell(_uiState.value.voiceVolume)
         _uiState.update {
             it.copy(
@@ -481,13 +532,13 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 } else {
                     val (cueKey, voiceCue, caption) = when {
-                        progress >= 0.90f -> Triple("return_2", VoiceCue.RETURN_2, "Take one more calm breath, and carry this ease into your day.")
-                        progress >= 0.78f -> Triple("return_1", VoiceCue.RETURN_1, "Begin to softly widen your awareness to the sounds around you.")
-                        progress >= 0.58f -> Triple("breath_3", VoiceCue.BREATH_3, "With each exhale, soften your jaw and let stillness settle.")
-                        progress >= 0.39f -> Triple("breath_2", VoiceCue.BREATH_2, "If a thought drifts by, notice it warmly and return to the breath.")
-                        progress >= 0.22f -> Triple("breath_1", VoiceCue.BREATH_1, "Simply notice the quiet rise and gentle fall of each breath.")
-                        elapsed >= 18 -> Triple("settle_2", VoiceCue.SETTLE_2, "Take a slow breath in, and a long, unhurried breath out.")
-                        else -> Triple("settle_1", VoiceCue.SETTLE_1, MeditationCatalog.phases[0].cues[0])
+                        progress >= 0.90f -> Triple("return_2", VoiceCue.RETURN_2, "Take one more calm breath.")
+                        progress >= 0.78f -> Triple("return_1", VoiceCue.RETURN_1, "Gently return to the room.")
+                        progress >= 0.58f -> Triple("breath_3", VoiceCue.BREATH_3, "Soften your shoulders and jaw.")
+                        progress >= 0.39f -> Triple("breath_2", VoiceCue.BREATH_2, "Notice the thought, return gently.")
+                        progress >= 0.22f -> Triple("breath_1", VoiceCue.BREATH_1, "Notice each quiet breath.")
+                        elapsed >= 18 -> Triple("settle_2", VoiceCue.SETTLE_2, "Let every exhale soften.")
+                        else -> Triple("settle_1", VoiceCue.SETTLE_1, "Rest on your natural breath.")
                     }
 
                     _uiState.update {
@@ -534,6 +585,7 @@ class MeditationViewModel(application: Application) : AndroidViewModel(applicati
         super.onCleared()
         timerJob?.cancel()
         breathJob?.cancel()
+        voicePreviewTimeoutJob?.cancel()
         voiceEngine.release()
         ambientEngine.release()
     }

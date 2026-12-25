@@ -66,12 +66,14 @@ fun SoundMixerSheet(
     onPickCustomVoice: () -> Unit,
     onClearCustomVoice: () -> Unit,
     onOpenSoundLibrary: () -> Unit,
+    onToggleBackgroundPreview: () -> Unit,
     onPickFromPhone: () -> Unit,
     onClearCustomAudio: () -> Unit,
     onVoiceVolumeChange: (Int) -> Unit,
     onBackgroundVolumeChange: (Int) -> Unit,
     onSoftenToggle: (Boolean) -> Unit,
     onPreviewVoice: () -> Unit,
+    onStopVoicePreview: () -> Unit,
     onOpenCredits: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -307,7 +309,26 @@ fun SoundMixerSheet(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (uiState.isAudioPlaying && uiState.backgroundVolume > 0 && !uiState.isMuted) {
+                    if (!uiState.isRunning && uiState.isAudioPlaying && uiState.backgroundVolume > 0 && !uiState.isMuted) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.dangerBg)
+                                .clickable(onClick = onToggleBackgroundPreview)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SoundEqualizerBars(color = colors.danger, modifier = Modifier.height(11.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Stop",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.danger
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    } else if (uiState.isAudioPlaying && uiState.backgroundVolume > 0 && !uiState.isMuted) {
                         SoundEqualizerBars()
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -421,17 +442,18 @@ fun SoundMixerSheet(
                         .clickable(onClick = onOpenCredits)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
+                val voicePreviewing = !uiState.isRunning && uiState.isVoiceSpeaking
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(colors.primarySoft)
-                        .clickable(onClick = onPreviewVoice)
+                        .background(if (voicePreviewing) colors.dangerBg else colors.primarySoft)
+                        .clickable(onClick = if (voicePreviewing) onStopVoicePreview else onPreviewVoice)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "Preview voice",
+                        text = if (voicePreviewing) "Stop voice" else "Preview voice",
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = colors.primary
+                        color = if (voicePreviewing) colors.danger else colors.primary
                     )
                 }
             }
@@ -593,12 +615,28 @@ fun SoundLibrarySheet(
                     color = colors.ink
                 )
 
-                TextButton(onClick = onCancel) {
-                    Text(
-                        text = "Cancel",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = colors.inkMuted
-                    )
+                if (!uiState.isRunning && uiState.isAudioPlaying) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.dangerBg)
+                            .clickable(onClick = onCancel)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "Stop",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = colors.danger
+                        )
+                    }
+                } else {
+                    TextButton(onClick = onCancel) {
+                        Text(
+                            text = "Done",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = colors.primary
+                        )
+                    }
                 }
             }
 
