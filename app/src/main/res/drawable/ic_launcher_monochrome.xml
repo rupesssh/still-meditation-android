@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer ripple -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,27.6 A26.4,26.4 0 1,0 54,80.4 A26.4,26.4 0 1,0 54,27.6 Z"
+        android:strokeAlpha="0.50"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.25" />
+
+    <!-- Middle ripple -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,35.2 A18.8,18.8 0 1,0 54,72.8 A18.8,18.8 0 1,0 54,35.2 Z"
+        android:strokeAlpha="0.76"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.5" />
+
+    <!-- Inner ripple -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,42.8 A11.2,11.2 0 1,0 54,65.2 A11.2,11.2 0 1,0 54,42.8 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.75" />
+
+    <!-- Center dot -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,50.5 A3.5,3.5 0 1,0 54,57.5 A3.5,3.5 0 1,0 54,50.5 Z" />
+</vector>
